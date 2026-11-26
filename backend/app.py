@@ -550,16 +550,42 @@ def handle_file_too_large(_err):
 # ---------------------------------------------------------------------------
 # API Endpoints
 # ---------------------------------------------------------------------------
+def get_valid_google_client_id() -> str | None:
+    """Return configured Google OAuth Client ID if valid and not a placeholder."""
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if (
+        not client_id
+        or _is_placeholder(client_id)
+        or not client_id.endswith(".apps.googleusercontent.com")
+    ):
+        return None
+    return client_id
+
+
 @app.route("/api/health", methods=["GET"])
 def health_check():
     storage_mode = "aws_s3" if is_s3_configured() else "local_encrypted_vault"
-    google_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    google_client_id = get_valid_google_client_id()
     return jsonify(
         {
             "status": "ok",
             "storage_mode": storage_mode,
             "encryption": "AES-256 (AWS S3 SSE)" if storage_mode == "aws_s3" else "AES (Local Fernet Vault)",
-            "google_client_id": google_client_id or None,
+            "google_client_id": google_client_id,
+            "google_oauth_enabled": bool(google_client_id),
+        }
+    )
+
+
+@app.route("/api/config", methods=["GET"])
+def public_config():
+    """Return frontend-safe runtime configuration (OAuth & storage mode)."""
+    google_client_id = get_valid_google_client_id()
+    return jsonify(
+        {
+            "google_oauth_enabled": bool(google_client_id),
+            "google_client_id": google_client_id,
+            "storage_mode": "aws_s3" if is_s3_configured() else "local_encrypted_vault",
         }
     )
 
@@ -648,6 +674,30 @@ def login():
     )
 
 
+def _find_or_create_oauth_user(
+    db: sqlite3.Connection, display_name: str, email: str, requested_role: str
+) -> tuple[sqlite3.Row, bool]:
+    """Look up an OAuth user by email or auto-register them with requested_role."""
+    user = db.execute(
+        "SELECT id, name, email, role FROM users WHERE email = ?",
+        (email,),
+    ).fetchone()
+    if user is not None:
+        return user, False
+
+    oauth_placeholder_hash = generate_password_hash(secrets.token_urlsafe(32))
+    cursor = db.execute(
+        "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
+        (display_name, email, oauth_placeholder_hash, requested_role),
+    )
+    db.commit()
+    created = db.execute(
+        "SELECT id, name, email, role FROM users WHERE id = ?",
+        (cursor.lastrowid,),
+    ).fetchone()
+    return created, True
+
+
 @app.route("/api/auth/google", methods=["POST"])
 def google_auth():
     """Verify Google Identity Services ID token and sign in or auto-register user."""
@@ -660,12 +710,7 @@ def google_auth():
     if requested_role not in {"patient", "doctor"}:
         return jsonify({"error": "Role must be either 'patient' or 'doctor'."}), 400
 
-    configured_client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
-    audience = (
-        configured_client_id
-        if configured_client_id and not _is_placeholder(configured_client_id)
-        else None
-    )
+    audience = get_valid_google_client_id()
 
     try:
         id_info = google_id_token.verify_oauth2_token(
@@ -685,29 +730,10 @@ def google_auth():
         return jsonify({"error": "Google account email must be verified."}), 401
 
     google_name = (id_info.get("name") or email.split("@", 1)[0]).strip()
-
     db = get_db()
-    user = db.execute(
-        "SELECT id, name, email, role FROM users WHERE email = ?",
-        (email,),
-    ).fetchone()
-
-    is_new_user = False
-    if user is None:
-        is_new_user = True
-        oauth_placeholder_hash = generate_password_hash(secrets.token_urlsafe(32))
-        cursor = db.execute(
-            "INSERT INTO users (name, email, password_hash, role) VALUES (?, ?, ?, ?)",
-            (google_name, email, oauth_placeholder_hash, requested_role),
-        )
-        db.commit()
-        user = db.execute(
-            "SELECT id, name, email, role FROM users WHERE id = ?",
-            (cursor.lastrowid,),
-        ).fetchone()
+    user, is_new_user = _find_or_create_oauth_user(db, google_name, email, requested_role)
 
     token = create_jwt_token(user)
-    user_info = dict(user)
     return jsonify(
         {
             "message": (
@@ -719,7 +745,58 @@ def google_auth():
             "token": token,
             "role": user["role"],
             "name": user["name"],
-            "user": user_info,
+            "user": dict(user),
+        }
+    )
+
+
+@app.route("/api/auth/google-demo", methods=["POST"])
+def google_demo_auth():
+    """
+    Instant Google Quick-Login fallback when no real GOOGLE_CLIENT_ID is configured in .env,
+    preventing Chrome's Google Identity Services 401 invalid_client error during local demos.
+    """
+    if get_valid_google_client_id() is not None:
+        return (
+            jsonify(
+                {
+                    "error": "Quick-Login demo mode is disabled while live Google OAuth is configured."
+                }
+            ),
+            403,
+        )
+
+    data = request.get_json(silent=True) or {}
+    email = (data.get("email") or "").strip().lower()
+    raw_name = (data.get("name") or "").strip()
+    requested_role = (data.get("role") or "patient").strip().lower()
+
+    if not EMAIL_REGEX.match(email):
+        return jsonify({"error": "Please enter a valid Gmail or email address."}), 400
+    if requested_role not in {"patient", "doctor"}:
+        return jsonify({"error": "Role must be either 'patient' or 'doctor'."}), 400
+
+    derived_name = raw_name or " ".join(
+        part.capitalize() for part in re.split(r"[._-]+", email.split("@", 1)[0]) if part
+    ) or email.split("@", 1)[0]
+
+    db = get_db()
+    user, is_new_user = _find_or_create_oauth_user(db, derived_name, email, requested_role)
+
+    token = create_jwt_token(user)
+    return jsonify(
+        {
+            "message": (
+                "Google Quick-Login registered and signed in."
+                if is_new_user
+                else "Google Quick-Login successful."
+            ),
+            "is_new_user": is_new_user,
+            "mode": "google_demo",
+            "token": token,
+            "role": user["role"],
+            "name": user["name"],
+            "user": dict(user),
         }
     )
 

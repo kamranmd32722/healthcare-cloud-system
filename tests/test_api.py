@@ -303,6 +303,55 @@ class HealthcareRBACTestCase(unittest.TestCase):
             )
             self.assertEqual(res_bad.status_code, 401)
 
+    def test_config_and_google_demo_quick_login(self):
+        # 1. With placeholder or unset GOOGLE_CLIENT_ID, /api/config disables live OAuth
+        with patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "YOUR_GOOGLE_CLIENT_ID"}):
+            cfg_off = self.client.get("/api/config").get_json()
+            self.assertFalse(cfg_off["google_oauth_enabled"])
+            self.assertIsNone(cfg_off["google_client_id"])
+
+            # /api/auth/google-demo succeeds cleanly
+            res_demo = self.client.post(
+                "/api/auth/google-demo",
+                json={
+                    "email": "alex.morgan@gmail.com",
+                    "name": "Alex Morgan",
+                    "role": "patient",
+                },
+            )
+            self.assertEqual(res_demo.status_code, 200)
+            demo_data = res_demo.get_json()
+            self.assertEqual(demo_data["role"], "patient")
+            self.assertEqual(demo_data["name"], "Alex Morgan")
+            self.assertTrue(demo_data["is_new_user"])
+            self.assertIn("token", demo_data)
+
+            # Repeat login returns existing user without duplicating
+            res_repeat = self.client.post(
+                "/api/auth/google-demo",
+                json={"email": "alex.morgan@gmail.com", "role": "doctor"},
+            )
+            self.assertEqual(res_repeat.status_code, 200)
+            self.assertFalse(res_repeat.get_json()["is_new_user"])
+            self.assertEqual(res_repeat.get_json()["role"], "patient")
+
+        # 2. With valid .apps.googleusercontent.com Client ID, /api/config enables OAuth
+        with patch.dict(
+            os.environ,
+            {"GOOGLE_CLIENT_ID": "1234567890-abc.apps.googleusercontent.com"},
+        ):
+            cfg_on = self.client.get("/api/config").get_json()
+            self.assertTrue(cfg_on["google_oauth_enabled"])
+            self.assertEqual(
+                cfg_on["google_client_id"],
+                "1234567890-abc.apps.googleusercontent.com",
+            )
+            res_blocked = self.client.post(
+                "/api/auth/google-demo",
+                json={"email": "someone@gmail.com", "role": "patient"},
+            )
+            self.assertEqual(res_blocked.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

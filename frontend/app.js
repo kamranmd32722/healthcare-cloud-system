@@ -1,5 +1,4 @@
 const API_BASE = "";
-const GOOGLE_CLIENT_ID = "YOUR_GOOGLE_CLIENT_ID";
 
 const state = {
   token: localStorage.getItem("medvault_token") || "",
@@ -10,7 +9,8 @@ const state = {
   activeBlobUrl: null,
   activeViewRecordId: null,
   activeSummaryRecordId: null,
-  googleClientId: GOOGLE_CLIENT_ID,
+  googleOAuthEnabled: false,
+  googleClientId: null,
   googleInitialized: false,
 };
 
@@ -76,6 +76,9 @@ const summaryMeta = document.getElementById("summary-meta");
 const summaryModeBadge = document.getElementById("summary-mode-badge");
 const summaryRegenerateBtn = document.getElementById("summary-regenerate-btn");
 const summaryBody = document.getElementById("summary-body");
+
+const googleDemoModal = document.getElementById("google-demo-modal");
+const googleDemoForm = document.getElementById("google-demo-form");
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -143,29 +146,36 @@ function logout() {
 }
 
 // ---------------------------------------------------------------------------
-// Health & Storage Mode Banner
+// Health, Config & Google Identity Services OAuth 2.0
 // ---------------------------------------------------------------------------
-async function loadHealthStatus() {
+async function loadHealthAndConfig() {
   try {
-    const res = await fetch(`${API_BASE}/api/health`);
-    const data = await res.json();
-    if (data.storage_mode === "aws_s3") {
+    const [healthRes, configRes] = await Promise.all([
+      fetch(`${API_BASE}/api/health`),
+      fetch(`${API_BASE}/api/config`),
+    ]);
+
+    const healthData = await healthRes.json();
+    if (healthData.storage_mode === "aws_s3") {
       storagePillText.textContent = "AWS S3 (SSE-AES256)";
     } else {
       storagePillText.textContent = "Local Fernet AES Vault";
     }
-    if (data.google_client_id && data.google_client_id !== "YOUR_GOOGLE_CLIENT_ID") {
-      state.googleClientId = data.google_client_id;
-    }
-    initGoogleSignIn();
+
+    const configData = await configRes.json();
+    state.googleOAuthEnabled = Boolean(
+      configData.google_oauth_enabled && configData.google_client_id
+    );
+    state.googleClientId = configData.google_client_id || null;
   } catch {
     storagePillText.textContent = "Vault Offline";
+    state.googleOAuthEnabled = false;
+    state.googleClientId = null;
   }
+
+  initGoogleSignIn();
 }
 
-// ---------------------------------------------------------------------------
-// Google Identity Services OAuth 2.0
-// ---------------------------------------------------------------------------
 async function handleGoogleCredentialResponse(response) {
   if (!response || !response.credential) {
     showToast("Google Sign-In did not return a credential.", "error");
@@ -202,14 +212,115 @@ async function handleGoogleCredentialResponse(response) {
   }
 }
 
+function renderGoogleDemoButton(container, hint) {
+  container.innerHTML = `
+    <button id="google-demo-trigger-btn" class="btn-google-signin" type="button">
+      <svg class="google-g-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+        <path fill="#34A853" d="M12 24c3.3 0 6.08-1.09 8.11-2.96l-3.88-3.05c-1.1.74-2.51 1.18-4.23 1.18-3.25 0-6.01-2.2-6.99-5.15H1.01v3.14C3.05 21.21 7.24 24 12 24z" />
+        <path fill="#FBBC05" d="M5.01 14.02c-.25-.74-.39-1.53-.39-2.34s.14-1.6.39-2.34V6.2H1.01C.37 7.47 0 8.9 0 11.68s.37 4.21 1.01 5.48l4-3.14z" />
+        <path fill="#EA4335" d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.24 0 3.05 2.79 1.01 6.2l4 3.14c.98-2.95 3.74-5.15 6.99-5.15z" />
+      </svg>
+      <span>Sign in with Google</span>
+    </button>
+  `;
+
+  document
+    .getElementById("google-demo-trigger-btn")
+    .addEventListener("click", openGoogleDemoModal);
+
+  if (hint) {
+    hint.textContent =
+      "Instant Google Account Quick-Login active (set a valid .apps.googleusercontent.com GOOGLE_CLIENT_ID in .env for live Google OAuth).";
+  }
+}
+
+function openGoogleDemoModal() {
+  const selectedRoleInput = loginForm.querySelector('input[name="google_role"]:checked');
+  const preferredRole = selectedRoleInput ? selectedRoleInput.value : "patient";
+  const modalRoleRadio = googleDemoForm.querySelector(
+    `input[name="google_demo_role"][value="${preferredRole}"]`
+  );
+  if (modalRoleRadio) {
+    modalRoleRadio.checked = true;
+  }
+  googleDemoModal.classList.remove("hidden");
+}
+
+async function submitGoogleDemoLogin({ email, name, role }) {
+  const res = await fetch(`${API_BASE}/api/auth/google-demo`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, name, role }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || "Google Quick-Login failed.");
+  }
+
+  saveSession(data.token, data.user);
+  closeModal("google-demo-modal");
+  googleDemoForm.reset();
+  showToast(
+    data.is_new_user
+      ? `Signed in with Google as ${data.name} (${data.role.toUpperCase()}).`
+      : `Welcome back, ${data.name}!`,
+    "success"
+  );
+  await renderApp();
+}
+
+document.querySelectorAll(".js-quick-google").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      await submitGoogleDemoLogin({
+        email: btn.dataset.email,
+        name: btn.dataset.name,
+        role: btn.dataset.role,
+      });
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+});
+
+googleDemoForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const submitBtn = document.getElementById("google-demo-submit");
+  submitBtn.disabled = true;
+
+  try {
+    const email = document.getElementById("google-demo-email").value.trim();
+    const name = document.getElementById("google-demo-name").value.trim();
+    const role = googleDemoForm.querySelector('input[name="google_demo_role"]:checked').value;
+    await submitGoogleDemoLogin({ email, name, role });
+  } catch (err) {
+    showToast(err.message, "error");
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
 function initGoogleSignIn(attempt = 0) {
   const container = document.getElementById("google-signin-button");
   const hint = document.getElementById("google-client-hint");
   if (!container) return;
 
+  // If no valid Google Client ID is configured in .env, use Quick-Login modal
+  // instead of initializing Google Identity Services with a placeholder ID.
+  if (!state.googleOAuthEnabled || !state.googleClientId) {
+    renderGoogleDemoButton(container, hint);
+    return;
+  }
+
   if (!window.google || !window.google.accounts || !window.google.accounts.id) {
     if (attempt < 20) {
       setTimeout(() => initGoogleSignIn(attempt + 1), 250);
+    } else {
+      renderGoogleDemoButton(container, hint);
     }
     return;
   }
@@ -232,9 +343,9 @@ function initGoogleSignIn(attempt = 0) {
     width: 320,
   });
 
-  if (hint && state.googleClientId === "YOUR_GOOGLE_CLIENT_ID") {
+  if (hint) {
     hint.textContent =
-      "Replace YOUR_GOOGLE_CLIENT_ID in frontend/app.js (or set GOOGLE_CLIENT_ID in .env) with your Google OAuth Client ID to activate live Google Sign-In.";
+      "New Google users are auto-registered with the selected role. Existing users keep their saved role.";
   }
 }
 
@@ -900,5 +1011,5 @@ async function renderApp() {
   await Promise.all([loadRecords(), loadDoctors(), loadAuditLogs()]);
 }
 
-loadHealthStatus();
+loadHealthAndConfig();
 renderApp();

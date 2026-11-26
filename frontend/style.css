@@ -959,6 +959,112 @@ body {
   font-weight: 600;
 }
 
+/* Google Sign-In Fallback Button & Quick-Login Modal */
+.btn-google-signin {
+  width: 100%;
+  max-width: 320px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: #ffffff;
+  color: #1f2937;
+  border: 1px solid #dadce0;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-google-signin:hover {
+  background: #f8fafc;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+
+.google-g-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+
+.google-chooser-modal {
+  max-width: 460px;
+}
+
+.google-modal-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.quick-accounts-list {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.quick-account-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.quick-account-item:hover {
+  border-color: var(--primary);
+  background: #f0fdfa;
+}
+
+.avatar-circle {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.avatar-circle.patient {
+  background: var(--blue-soft);
+  color: #1d4ed8;
+}
+
+.avatar-circle.doctor {
+  background: var(--primary-soft);
+  color: #0f766e;
+}
+
+.quick-account-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-account-info strong {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--text);
+}
+
+.quick-account-info small {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 @media (max-width: 960px) {
   .auth-container {
     grid-template-columns: 1fr;
