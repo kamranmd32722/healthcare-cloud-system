@@ -57,8 +57,10 @@ app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
 app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_BYTES
 CORS(app)
 
-JWT_SECRET_KEY = os.getenv(
-    "JWT_SECRET_KEY", "dev-healthcare-jwt-secret-change-in-production"
+JWT_SECRET_KEY = (
+    os.getenv("JWT_SECRET_KEY")
+    or os.getenv("JWT_SECRET")
+    or "dev-healthcare-jwt-secret-change-in-production"
 )
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = int(os.getenv("JWT_EXPIRATION_HOURS", "24"))
@@ -1165,4 +1167,4 @@ init_db()
 
 if __name__ == "__main__":
     port = int(os.getenv("PORT", "5000"))
-    app.run(host="127.0.0.1", port=port, debug=False)
+    app.run(host="0.0.0.0", port=port, debug=False)

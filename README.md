@@ -28,3 +28,11 @@ Copy-Item .env.example .env
 ```
 
 Open `http://127.0.0.1:5000` in your browser.
+
+## Deploy on Render.com (1-Click Blueprint)
+
+This repository includes [render.yaml](render.yaml) configured for a free Python web service:
+- **Build Command**: `pip install -r requirements.txt`
+- **Start Command**: `gunicorn --chdir backend app:app`
+- **Auto-generated Environment Variable**: `JWT_SECRET`
+- **Optional Environment Variables**: Set `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET_NAME`, `GOOGLE_CLIENT_ID`, and `GEMINI_API_KEY` in the Render dashboard.
