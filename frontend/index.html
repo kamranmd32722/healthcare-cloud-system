@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedVault Cloud — Encrypted Healthcare Record System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- Top Navigation -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z" />
+            <path d="M12 8v8M8 12h8" />
+          </svg>
+        </div>
+        <div>
+          <span class="brand-name">MedVault Cloud</span>
+          <span class="brand-sub">RBAC &amp; AES-256 Healthcare Storage</span>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <span id="storage-pill" class="pill pill-neutral" title="Active encrypted storage backend">
+          <span class="dot"></span>
+          <span id="storage-pill-text">Checking Vault...</span>
+        </span>
+
+        <div id="user-nav" class="user-nav hidden">
+          <span id="role-badge" class="role-badge"></span>
+          <span id="user-name-label" class="user-name"></span>
+          <button id="logout-btn" class="btn btn-ghost btn-sm" type="button">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Authentication View -->
+  <main id="auth-view" class="auth-container">
+    <section class="auth-hero">
+      <div class="hero-badge">Zero-Trust Clinical Document Vault</div>
+      <h1>Secure Medical Records with Role-Based Access &amp; End-to-End Encryption</h1>
+      <p>
+        Patients upload lab reports, scans, and prescriptions protected with AES-256
+        encryption. Only the patient and their assigned physician can decrypt and
+        review records.
+      </p>
+      <ul class="feature-list">
+        <li>
+          <span class="feature-check">&#10003;</span>
+          Strict RBAC enforcement via signed JWT sessions
+        </li>
+        <li>
+          <span class="feature-check">&#10003;</span>
+          AWS S3 SSE-AES256 &amp; 5-minute Presigned URLs with automatic Fernet Local Vault
+        </li>
+        <li>
+          <span class="feature-check">&#10003;</span>
+          Doctor-only diagnosis &amp; prescription workflow
+        </li>
+      </ul>
+    </section>
+
+    <section class="auth-card card">
+      <div class="tabs" role="tablist">
+        <button
+          id="tab-login"
+          class="tab active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+        >
+          Sign In
+        </button>
+        <button
+          id="tab-register"
+          class="tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+        >
+          Create Account
+        </button>
+      </div>
+
+      <!-- Login Form -->
+      <form id="login-form" class="auth-form">
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <input
+            id="login-email"
+            type="email"
+            placeholder="name@hospital.org"
+            required
+            autocomplete="email"
+          />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input
+            id="login-password"
+            type="password"
+            placeholder="Enter your password"
+            required
+            autocomplete="current-password"
+          />
+        </div>
+        <button id="login-submit" class="btn btn-primary btn-block" type="submit">
+          Sign In to Vault
+        </button>
+
+        <div class="auth-divider"><span>or continue with Google</span></div>
+
+        <div class="google-auth-box">
+          <div class="form-group google-role-group">
+            <label>First-Time Google Role</label>
+            <div class="role-selector role-selector-compact">
+              <label class="role-option">
+                <input type="radio" name="google_role" value="patient" checked />
+                <span class="role-card">
+                  <strong>Patient</strong>
+                  <small>Upload &amp; view reports</small>
+                </span>
+              </label>
+              <label class="role-option">
+                <input type="radio" name="google_role" value="doctor" />
+                <span class="role-card">
+                  <strong>Doctor</strong>
+                  <small>Diagnose &amp; prescribe</small>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div id="google-signin-button" class="google-btn-wrap"></div>
+          <small id="google-client-hint" class="field-hint google-hint">
+            New Google users are auto-registered with the selected role. Existing users keep their saved role.
+          </small>
+        </div>
+      </form>
+
+      <!-- Register Form -->
+      <form id="register-form" class="auth-form hidden">
+        <div class="form-group">
+          <label for="reg-name">Full Name</label>
+          <input
+            id="reg-name"
+            type="text"
+            placeholder="e.g., Dr. Elena Vance or Alex Morgan"
+            required
+            minlength="2"
+          />
+        </div>
+        <div class="form-group">
+          <label for="reg-email">Email Address</label>
+          <input
+            id="reg-email"
+            type="email"
+            placeholder="name@clinic.org"
+            required
+            autocomplete="email"
+          />
+        </div>
+        <div class="form-group">
+          <label for="reg-password">Password</label>
+          <input
+            id="reg-password"
+            type="password"
+            placeholder="Minimum 6 characters"
+            required
+            minlength="6"
+            autocomplete="new-password"
+          />
+        </div>
+        <div class="form-group">
+          <label>Account Role</label>
+          <div class="role-selector">
+            <label class="role-option">
+              <input type="radio" name="role" value="patient" checked />
+              <span class="role-card">
+                <strong>Patient</strong>
+                <small>Upload &amp; share medical reports</small>
+              </span>
+            </label>
+            <label class="role-option">
+              <input type="radio" name="role" value="doctor" />
+              <span class="role-card">
+                <strong>Doctor</strong>
+                <small>Review &amp; add clinical diagnosis</small>
+              </span>
+            </label>
+          </div>
+        </div>
+        <button id="register-submit" class="btn btn-primary btn-block" type="submit">
+          Create Encrypted Account
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <!-- Dashboard View -->
+  <main id="dashboard-view" class="dashboard-container hidden">
+    <!-- Stats Row -->
+    <section class="stats-grid">
+      <div class="stat-card card">
+        <span class="stat-label">Accessible Records</span>
+        <strong id="stat-total" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card card">
+        <span class="stat-label">AES-256 Protected</span>
+        <strong id="stat-encrypted" class="stat-value">0</strong>
+      </div>
+      <div class="stat-card card">
+        <span id="stat-review-label" class="stat-label">Diagnoses Completed</span>
+        <strong id="stat-diagnosed" class="stat-value">0</strong>
+      </div>
+    </section>
+
+    <!-- Dashboard Section Tabs -->
+    <div class="dashboard-tabs" role="tablist">
+      <button
+        id="nav-tab-records"
+        class="dash-tab active"
+        type="button"
+        role="tab"
+        aria-selected="true"
+      >
+        Medical Records
+      </button>
+      <button
+        id="nav-tab-audit"
+        class="dash-tab"
+        type="button"
+        role="tab"
+        aria-selected="false"
+      >
+        Audit Logs / Access History
+        <span id="audit-count-badge" class="count-pill">0</span>
+      </button>
+    </div>
+
+    <div id="records-section" class="dashboard-layout">
+      <!-- Patient Upload Form -->
+      <section id="upload-panel" class="card upload-panel hidden">
+        <div class="panel-header">
+          <div>
+            <h2>Upload Medical Report</h2>
+            <p>Files are encrypted immediately before cloud or vault storage.</p>
+          </div>
+          <span class="badge badge-security">AES-256 Encrypted</span>
+        </div>
+
+        <form id="upload-form" class="upload-form">
+          <div class="form-group">
+            <label for="record-title">Report Title</label>
+            <input
+              id="record-title"
+              type="text"
+              placeholder="e.g., Complete Blood Count (CBC) - Nov 2026"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="doctor-email">Assigned Doctor's Email</label>
+            <input
+              id="doctor-email"
+              type="email"
+              list="doctors-datalist"
+              placeholder="doctor@hospital.org"
+              required
+            />
+            <datalist id="doctors-datalist"></datalist>
+            <small id="doctor-hint" class="field-hint">
+              Only you and this doctor can view or decrypt this report.
+            </small>
+          </div>
+
+          <div class="form-group">
+            <label for="record-file">Medical Document (PDF, PNG, JPG — max 10 MB)</label>
+            <label for="record-file" id="drop-zone" class="drop-zone">
+              <input
+                id="record-file"
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                required
+              />
+              <span class="drop-zone-icon">&#128196;</span>
+              <span id="file-label" class="drop-zone-text">
+                Click to choose a report or drag &amp; drop here
+              </span>
+              <span class="drop-zone-sub">Supported: PDF, PNG, JPG</span>
+            </label>
+          </div>
+
+          <button id="upload-submit" class="btn btn-primary btn-block" type="submit">
+            Encrypt &amp; Upload Record
+          </button>
+        </form>
+      </section>
+
+      <!-- Records Table Panel -->
+      <section class="card records-panel">
+        <div class="panel-header records-header">
+          <div>
+            <h2 id="records-heading">Medical Records</h2>
+            <p id="records-subheading">Your encrypted clinical documents</p>
+          </div>
+          <div class="records-toolbar">
+            <input
+              id="search-input"
+              class="search-input"
+              type="search"
+              placeholder="Search title, patient, doctor, diagnosis..."
+            />
+            <button id="refresh-btn" class="btn btn-outline btn-sm" type="button">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <div class="table-wrapper">
+          <table class="records-table">
+            <thead>
+              <tr>
+                <th>Report Title</th>
+                <th id="party-col-header">Assigned Doctor</th>
+                <th>Security</th>
+                <th>Diagnosis / Prescription</th>
+                <th>Uploaded</th>
+                <th class="actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="records-tbody"></tbody>
+          </table>
+        </div>
+
+        <div id="empty-state" class="empty-state hidden">
+          <div class="empty-icon">&#128274;</div>
+          <h3>No Medical Records Found</h3>
+          <p id="empty-state-msg">
+            Upload a medical report or check back when a patient assigns one to you.
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Audit Logs / Access History Panel -->
+    <section id="audit-section" class="card audit-panel hidden">
+      <div class="panel-header records-header">
+        <div>
+          <h2 id="audit-heading">Audit Logs / Access History</h2>
+          <p id="audit-subheading">
+            Immutable access trail recording every report view, download, diagnosis, and AI summary.
+          </p>
+        </div>
+        <div class="records-toolbar">
+          <input
+            id="audit-search-input"
+            class="search-input"
+            type="search"
+            placeholder="Filter by report, viewer, action, IP..."
+          />
+          <button id="refresh-audit-btn" class="btn btn-outline btn-sm" type="button">
+            Refresh Logs
+          </button>
+        </div>
+      </div>
+
+      <div class="table-wrapper">
+        <table class="records-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Report Title</th>
+              <th>Accessed By</th>
+              <th>Role</th>
+              <th>Action</th>
+              <th>IP Address</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody"></tbody>
+        </table>
+      </div>
+
+      <div id="audit-empty-state" class="empty-state hidden">
+        <div class="empty-icon">&#128737;</div>
+        <h3>No Access Events Recorded Yet</h3>
+        <p>
+          Viewing, downloading, diagnosing, or summarizing a medical record will appear here automatically.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add / Edit Diagnosis Modal (Doctors Only) -->
+  <div id="diagnosis-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal card">
+      <div class="modal-header">
+        <div>
+          <h3>Clinical Diagnosis &amp; Prescription</h3>
+          <p id="diagnosis-modal-subtitle" class="modal-sub"></p>
+        </div>
+        <button class="modal-close" data-close-modal="diagnosis-modal" type="button">&times;</button>
+      </div>
+      <form id="diagnosis-form">
+        <input id="diagnosis-record-id" type="hidden" />
+        <div class="form-group">
+          <label for="diagnosis-text">Diagnosis &amp; Treatment Notes</label>
+          <textarea
+            id="diagnosis-text"
+            rows="5"
+            placeholder="Enter clinical findings, diagnosis, medication dosage, and follow-up plan..."
+            required
+          ></textarea>
+        </div>
+        <div class="modal-actions">
+          <button
+            class="btn btn-outline"
+            data-close-modal="diagnosis-modal"
+            type="button"
+          >
+            Cancel
+          </button>
+          <button id="diagnosis-submit" class="btn btn-primary" type="submit">
+            Save Diagnosis
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Secure Document Viewer Modal -->
+  <div id="viewer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg card">
+      <div class="modal-header">
+        <div>
+          <h3 id="viewer-title">Encrypted Report Preview</h3>
+          <p id="viewer-meta" class="modal-sub"></p>
+        </div>
+        <div class="viewer-header-actions">
+          <button id="viewer-download-btn" class="btn btn-outline btn-sm" type="button">
+            Download
+          </button>
+          <button class="modal-close" data-close-modal="viewer-modal" type="button">&times;</button>
+        </div>
+      </div>
+      <div id="viewer-body" class="viewer-body"></div>
+    </div>
+  </div>
+
+  <!-- AI Medical Report Summary Modal -->
+  <div id="summary-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg card">
+      <div class="modal-header">
+        <div>
+          <h3 id="summary-title">AI Medical Report Summary</h3>
+          <p id="summary-meta" class="modal-sub"></p>
+        </div>
+        <div class="viewer-header-actions">
+          <span id="summary-mode-badge" class="badge badge-ai">Gemini AI</span>
+          <button id="summary-regenerate-btn" class="btn btn-outline btn-sm" type="button">
+            Regenerate
+          </button>
+          <button class="modal-close" data-close-modal="summary-modal" type="button">&times;</button>
+        </div>
+      </div>
+      <div id="summary-body" class="summary-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

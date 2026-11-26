@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+backend/healthcare.db
+backend/.vault.key
+backend/encrypted_vault/
